@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>Macro tracker</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -101,6 +101,18 @@ select.in{appearance:none;-webkit-appearance:none}
 .btn{display:flex;align-items:center;justify-content:center;height:54px;border-radius:14px;background:var(--ink);color:var(--bg);font-weight:600;font-size:17px;text-align:center}
 .btn.sec{background:none;color:var(--ink);border:0.5px solid var(--ink)}
 .btn:active{opacity:.8}
+.btn:disabled{opacity:.3;cursor:default}
+.in:disabled{opacity:.55}
+.inm{flex:1;min-width:0;display:block}
+.inm .nm{text-decoration:underline;text-decoration-color:var(--mute);text-decoration-thickness:1px;text-underline-offset:4px}
+.ut{text-decoration:underline;text-underline-offset:4px;color:var(--ink)}
+.qty .ut{font-size:20px;padding:10px 6px}
+.rq .ut{font-size:13px;width:34px;height:42px}
+.swr{display:flex;align-items:center;gap:10px}
+.swr .in{flex:1;min-width:0}
+.swr select.in{flex:none;width:80px}
+.swr .un{flex:none;font-size:17px;color:var(--mute)}
+#app.kb{padding-bottom:55vh}
 .err{color:var(--danger);font-size:14px;min-height:20px;margin-top:10px}
 .ing{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 4px;border-bottom:0.5px solid var(--line)}
 .ing .nm{font-weight:500}
@@ -133,6 +145,8 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 const fmt=(n,d=1)=>{const v=Math.round(n*Math.pow(10,d))/Math.pow(10,d);return v.toLocaleString('en-AU',{maximumFractionDigits:d})};
 const num=v=>{const n=parseFloat(String(v).replace(',','.'));return isNaN(n)?0:n};
 const r1=n=>Math.round(n*10)/10;
+/* value for an input box: no thousands separator, so it reads back correctly */
+const inp=n=>String(Math.round((n||0)*100)/100);
 const KJ=4.184;
 
 const ICONS={
@@ -147,7 +161,7 @@ const ICONS={
 const ic=n=>'<svg class="i" viewBox="0 0 24 24" aria-hidden="true">'+ICONS[n]+'</svg>';
 
 let uid=100;
-const UNITS=['g','ml','piece','slice','cup','tbsp','tsp','serve'];
+const UNITS=['g','ml','serve','cup','tbsp','tsp'];
 let foods=[
  {id:'f1',name:'Vitasoy Soy Milky Lite',per:100,unit:'ml',k:39,p:3.0,fat:1.8,c:2.5},
  {id:'f2',name:'Espresso',per:100,unit:'ml',k:9,p:0.1,fat:0.2,c:1.7},
@@ -173,8 +187,18 @@ const recipe=id=>recipes.find(x=>x.id===id);
 const Z={k:0,p:0,fat:0,c:0};
 const addM=(a,b)=>({k:a.k+b.k,p:a.p+b.p,fat:a.fat+b.fat,c:a.c+b.c});
 const scaleM=(m,f)=>({k:m.k*f,p:m.p*f,fat:m.fat*f,c:m.c*f});
-const mf=(f,q)=>{const r=q/f.per;return{k:f.k*r,p:f.p*r,fat:f.fat*r,c:f.c*r}};
-const mr=ing=>ing.reduce((a,i)=>addM(a,mf(food(i.id),i.q)),Z);
+const isGV=u=>u==='g'||u==='ml';
+/* second unit an item can be entered in, or null. f.sw = weight or volume of 1 serve, f.su = its unit when the item itself is per serve */
+const altUnit=f=>!(f.sw>0)?null:isGV(f.unit)?'serve':f.unit==='serve'?(f.su||'g'):null;
+const hasUnit=(f,u)=>!u||u===f.unit||u===altUnit(f);
+const baseQ=(f,q,u)=>(!u||u===f.unit)?q:u!==altUnit(f)?0:u==='serve'?q*f.sw:q/f.sw;
+const otherUnit=(f,u)=>{const a=altUnit(f);return !a?null:(!u||u===f.unit)?a:f.unit};
+/* to serves: 1. To g or ml: the weight of the serves shown. */
+const switchQ=(f,q,to)=>to==='serve'?1:Math.round(q*f.sw*100)/100;
+const cpIng=i=>i.u?{id:i.id,q:i.q,u:i.u}:{id:i.id,q:i.q};
+const withU=(o,f,u)=>{if(u&&u!==f.unit)o.u=u;else delete o.u;return o};
+const mf=(f,q,u)=>{const r=baseQ(f,q,u)/f.per;return{k:f.k*r,p:f.p*r,fat:f.fat*r,c:f.c*r}};
+const mr=ing=>ing.reduce((a,i)=>addM(a,mf(food(i.id),i.q,i.u)),Z);
 const item=(kind,id)=>kind==='recipe'?recipe(id):food(id);
 const perAmt=u=>(u==='g'||u==='ml')?100:1;
 const yq=r=>r.yq>0?r.yq:1;
@@ -186,14 +210,14 @@ const H=(h,m)=>h+m/60;
 const nowH=()=>{const n=new Date();return n.getHours()+n.getMinutes()/60};
 const fmtTime=h=>{const m=Math.round(h*60);return pad(Math.floor(m/60))+':'+pad(m%60)};
 const macLine=(m,hl)=>'<span class="m-k'+(hl==='k'?' hl':'')+'">'+fmt(m.k,0)+' kcal</span> · <span class="m-p'+(hl==='p'?' hl':'')+'">P '+fmt(m.p)+'</span> · <span class="m-fat'+(hl==='fat'?' hl':'')+'">F '+fmt(m.fat)+'</span> · <span class="m-c'+(hl==='c'?' hl':'')+'">C '+fmt(m.c)+'</span>';
-function snapF(f){return{name:f.name,unit:f.unit,per:f.per,k:f.k,p:f.p,fat:f.fat,c:f.c}}
-function ingM(l){return l.reduce((a,i)=>addM(a,mf(i,i.q)),Z)}
-function entryM(e){return e.kind==='recipe'?ingM(e.ing):mf(e.f,e.qty)}
+function snapF(f){const s={name:f.name,unit:f.unit,per:f.per,k:f.k,p:f.p,fat:f.fat,c:f.c};if(f.sw>0)s.sw=f.sw;if(f.su)s.su=f.su;return s}
+function ingM(l){return l.reduce((a,i)=>addM(a,mf(i,i.q,i.u)),Z)}
+function entryM(e){return e.kind==='recipe'?ingM(e.ing):mf(e.f,e.qty,e.unit)}
 let log=[];
-function logAdd(date,h,kind,id,qty){
+function logAdd(date,h,kind,id,qty,u){
   const it=item(kind,id),isR=kind==='recipe';
-  const e={id:++uid,date,h,kind,rid:id,name:it.name,qty:qty,unit:isR?it.yu:it.unit};
-  if(isR){const f=qty/yq(it);e.ing=it.ing.map(i=>Object.assign(snapF(food(i.id)),{q:i.q*f}))}
+  const e={id:++uid,date,h,kind,rid:id,name:it.name,qty:qty,unit:isR?it.yu:(u||it.unit)};
+  if(isR){const f=qty/yq(it);e.ing=it.ing.map(i=>withU(Object.assign(snapF(food(i.id)),{q:i.q*f}),food(i.id),i.u))}
   else e.f=snapF(it);
   e.m=entryM(e);
   log.push(e);return e;
@@ -245,7 +269,9 @@ function load(){
 }
 load();
 
-const S={scope:'day',sday:todayStr,q:'',sort:'pop',dir:'desc',flt:'all',ed:null,edirty:false,rd:null,rdirty:false,gd:null,gdirty:false,xd:null,xdirty:false,ingTarget:'recipe'};
+const S={scope:'day',sday:todayStr,q:'',sort:'pop',dir:'desc',flt:'all',gd:null,xd:null,ingTarget:'recipe'};
+/* Screens nest: cur is the open screen, stack holds the ones behind it.
+   Each edit and recipe screen keeps its own draft (cur.ed, cur.rd) and cur.base, the draft as last saved. */
 let cur={view:'home'};
 let stack=[];
 const logDate=()=>S.scope==='day'?S.sday:todayStr;
@@ -423,73 +449,118 @@ function vHome(){
 function loggingNote(){
   return (cur.ctx!=='ing'&&logDate()!==todayStr)?'<div class="sub" style="padding:6px 4px 0">Logging to '+esc(dayLabel(logDate()))+'</div>':'';
 }
+const unitHTML=(f,u,w,n)=>{
+  const o=otherUnit(f,u),l=esc(u||f.unit);
+  return o?'<button class="ut" data-act="utog" data-w="'+w+'"'+(n===undefined?'':' data-n="'+n+'"')+' aria-label="'+l+', switch to '+esc(o)+'">'+l+'</button>':'<span>'+l+'</span>';
+};
+const addLabel=ctx=>ctx!=='ing'?'Add to recipe':S.ingTarget==='entry'?'Add to entry':'Add to current recipe';
 function vDetail(){
-  const isR=cur.kind==='recipe',it=item(cur.kind,cur.id);
-  if(isR){
-    const f=cur.qty/yq(it);
-    return hd(esc(it.name))+loggingNote()+
-      '<div class="qty"><input id="qty" inputmode="decimal" value="'+fmt(cur.qty,2)+'" aria-label="Quantity"><span>'+esc(it.yu)+'</span></div>'+
-      mgHTML(recipeMacros(it,cur.qty))+
-      '<div style="margin-top:8px">'+it.ing.map((i,n)=>{const fd=food(i.id),q=i.q*f;return '<div class="ing"><div><div class="nm">'+esc(fd.name)+'</div><div class="sb" data-dl="'+n+'">'+macLine(mf(fd,q))+'</div></div><span class="sub" data-dq="'+n+'">'+fmt(q)+' '+esc(fd.unit)+'</span></div>'}).join('')+'</div>'+
-      '<div id="err" class="err"></div><div class="acts two"><button class="btn" data-act="dlog">Log</button><button class="btn sec" data-act="editrecipe">Edit recipe</button></div>';
-  }
-  let acts;
-  if(cur.ctx==='ing')acts='<div class="acts"><button class="btn" data-act="dtorecipe">'+(S.ingTarget==='entry'?'Add to entry':'Add to recipe')+'</button></div>';
-  else acts='<div class="acts"><button class="btn" data-act="dlog">Log</button></div><div class="acts two" style="margin-top:10px"><button class="btn sec" data-act="dedit">Edit item</button><button class="btn sec" data-act="dtorecipe">Add to recipe</button></div>';
+  const it=food(cur.id);
+  if(!hasUnit(it,cur.u)){cur.qty=it.per;cur.u=null}
+  const add='data-act="dtorecipe">'+addLabel(cur.ctx)+'</button>',ed='<button class="btn sec" data-act="dedit">Edit item</button>';
+  const acts=cur.ctx==='ing'
+    ?'<div class="acts"><button class="btn" '+add+ed+'</div>'
+    :'<div class="acts"><button class="btn" data-act="dlog">Log</button></div><div class="acts two" style="margin-top:10px">'+ed+'<button class="btn sec" '+add+'</div>';
   return hd(esc(it.name))+loggingNote()+
-    '<div class="qty"><input id="qty" inputmode="decimal" value="'+fmt(cur.qty,2)+'" aria-label="Quantity"><span>'+esc(it.unit)+'</span></div>'+
-    mgHTML(mf(it,cur.qty))+'<div id="err" class="err"></div>'+acts;
+    '<div class="qty"><input id="qty" inputmode="decimal" enterkeyhint="go" value="'+inp(cur.qty)+'" aria-label="Quantity">'+unitHTML(it,cur.u,'qty')+'</div>'+
+    mgHTML(mf(it,cur.qty,cur.u))+'<div id="err" class="err"></div>'+acts;
 }
 
 /* ---------- item edit (2b) ---------- */
+const manualK=d=>Math.abs(d.k-Math.round(4*d.p+4*d.c+9*d.fat))>1;
+const foodDraft=f=>Object.assign({},f,{kManual:manualK(f)});
+const edKey=d=>JSON.stringify([d.name,d.per,d.unit,d.k,d.p,d.fat,d.c,d.sw||0,d.unit==='serve'?d.su||'g':'']);
+const rdKey=d=>JSON.stringify([d.name,d.yq,d.yu,d.ing.map(cpIng)]);
+const recDraft=r=>({id:r.id,name:r.name,yq:r.yq,yu:r.yu,ing:r.ing.map(cpIng)});
+function frameKey(f){
+  return f.view==='edit'?edKey(f.ed):f.view==='recipe'?rdKey(f.rd):f.view==='goals'?JSON.stringify(S.gd):f.view==='entry'?JSON.stringify(S.xd):'';
+}
+const isDirty=f=>f.base!==undefined&&frameKey(f)!==f.base;
+/* something to save: any change, or a new item or recipe that has a name */
+const canSave=f=>{const d=f.ed||f.rd;return isDirty(f)||!!(d&&!d.id&&d.name.trim())};
+const saveAttr=()=>' data-save="1"'+(canSave(cur)?'':' disabled');
+function updSave(){const b=app.querySelector('[data-save]');if(b)b.disabled=!canSave(cur)}
+function openEdit(d,p){go('edit',Object.assign({ed:d,base:edKey(d)},p))}
+/* recipes that hold an item: saved ones, plus any open recipe not yet saved */
+function recipesUsing(id){
+  const u=recipes.filter(r=>r.ing.some(i=>i.id===id)).map(r=>({id:r.id,name:r.name,ing:r.ing}));
+  stack.concat(cur).forEach(f=>{
+    if(!f.rd||!f.rd.ing.some(i=>i.id===id))return;
+    const s=f.rd.id&&u.find(x=>x.id===f.rd.id);
+    if(s)s.ing=s.ing.concat(f.rd.ing);else u.push({id:f.rd.id,name:f.rd.name.trim()||'the new recipe',ing:f.rd.ing});
+  });
+  return u;
+}
+const names=a=>a.map(r=>r.name).join(', ');
+function swHTML(d){
+  if(!isGV(d.unit)&&d.unit!=='serve')return '';
+  const su=d.su||'g';
+  return '<label class="lb" for="e-sw">1 serve = (optional)</label><div class="swr"><input class="in" id="e-sw" inputmode="decimal" value="'+(d.sw>0?inp(d.sw):'')+'">'+
+    (d.unit==='serve'?'<select class="in" id="e-su" aria-label="Unit for 1 serve">'+['g','ml'].map(u=>'<option'+(u===su?' selected':'')+'>'+u+'</option>').join('')+'</select>':'<span class="un">'+d.unit+'</span>')+'</div>';
+}
 function vEdit(){
-  const d=S.ed;
+  const d=cur.ed,used=d.id?recipesUsing(d.id):[];
   const units=UNITS.indexOf(d.unit)<0?UNITS.concat([d.unit]):UNITS;
   const cell=(k,l,val)=>'<label class="mc '+k+'"><input id="e-'+k+'" inputmode="decimal" value="'+val+'" aria-label="'+l+'"><span>'+l+'</span></label>';
+  const b2=[];
+  if(cur.isNew&&d.id&&cur.ctx!=='ing')b2.push('<button class="btn sec" data-act="etolog">Go to Log</button>');
+  if(!cur.fromR)b2.push('<button class="btn sec" data-act="eaddrec">'+addLabel(cur.ctx)+'</button>');
   return hd(d.id?'Edit item':'New item')+
     '<label class="lb" for="e-name">Name</label><input class="in" id="e-name" value="'+esc(d.name)+'" placeholder="Food name">'+
     '<div class="two"><div><label class="lb" for="e-per">Per</label><input class="in" id="e-per" inputmode="decimal" value="'+d.per+'"></div>'+
-    '<div><label class="lb" for="e-unit">Unit</label><select class="in" id="e-unit">'+units.map(u=>'<option'+(u===d.unit?' selected':'')+'>'+esc(u)+'</option>').join('')+'</select></div></div>'+
+    '<div><label class="lb" for="e-unit">Unit</label><select class="in" id="e-unit"'+(used.length?' disabled':'')+'>'+units.map(u=>'<option'+(u===d.unit?' selected':'')+'>'+esc(u)+'</option>').join('')+'</select></div></div>'+
+    (used.length?'<div class="sub" style="padding:8px 4px 0">Unit is locked: used in '+esc(names(used))+'.</div>':'')+
     '<label class="lb">Energy and macros (energy fills in from P, F and C unless you edit it)</label>'+
     '<div class="mg ed e2">'+cell('kj','kJ',Math.round(d.k*KJ))+cell('k','kcal',r1(d.k))+'</div>'+
     '<div class="mg ed e3">'+cell('p','P',d.p)+cell('fat','F',d.fat)+cell('c','C',d.c)+'</div>'+
+    '<div id="swbox">'+swHTML(d)+'</div>'+
     '<div id="err" class="err"></div>'+
-    '<div class="acts two"><button class="btn" data-act="esave">Save</button><button class="btn sec" data-act="eaddrec">'+(cur.ctx==='ing'&&S.ingTarget==='entry'?'Add to entry':'Add to recipe')+'</button></div>'+(d.id?'<div class="acts" style="margin-top:10px"><button class="btn dg" data-act="edel">Delete item</button></div>':'');
+    '<div class="acts'+(d.id?' two':'')+'"><button class="btn" data-act="esave"'+saveAttr()+'>Save</button>'+(d.id?'<button class="btn sec" data-act="esavenew">Save as new</button>':'')+'</div>'+
+    (b2.length?'<div class="acts'+(b2.length>1?' two':'')+'" style="margin-top:10px">'+b2.join('')+'</div>':'')+
+    (d.id?'<div class="acts" style="margin-top:10px"><button class="btn dg" data-act="edel">Delete item</button></div>':'');
 }
 
 /* ---------- recipe (3) ---------- */
-function draftBatch(){return mr(S.rd.ing)}
-function draftPer(){const d=S.rd;return scaleM(draftBatch(),perAmt(d.yu)/(d.yq>0?d.yq:1))}
-function rnoteHTML(){const b=draftBatch(),d=S.rd;return 'per '+perAmt(d.yu)+' '+esc(d.yu)+' · whole batch '+fmt(b.k,0)+' kcal'}
-function refreshRecipeCells(){setMG(draftPer());const n=document.getElementById('rnote');if(n)n.innerHTML=rnoteHTML()}
-function lineSub(i){return macLine(mf(food(i.id),i.q))}
+const rMacros=()=>recipeMacros(cur.rd,cur.qty);
+const batchTxt=()=>'Ingredients (whole batch, '+fmt(mr(cur.rd.ing).k,0)+' kcal)';
+function refreshRecipe(){
+  setMG(rMacros());
+  const b=document.getElementById('rbatch');if(b)b.textContent=batchTxt();
+}
+function resetQty(){
+  cur.qty=recipeDefQty({yq:cur.rd.yq,yu:cur.rd.yu});cur.qAuto=true;
+  const q=document.getElementById('qty'),u=document.getElementById('qtyu');
+  if(q)q.value=inp(cur.qty);if(u)u.textContent=cur.rd.yu;
+}
+function lineSub(i){return macLine(mf(food(i.id),i.q,i.u))}
 function vRecipe(){
-  const d=S.rd;
-  const units=UNITS.map(u=>'<option'+(u===d.yu?' selected':'')+'>'+esc(u)+'</option>').join('');
-  return hd(d.id?'Edit recipe':'New recipe')+
+  const d=cur.rd,saved=d.id?recipe(d.id):null;
+  const ul=UNITS.indexOf(d.yu)<0?UNITS.concat([d.yu]):UNITS;
+  const units=ul.map(u=>'<option'+(u===d.yu?' selected':'')+'>'+esc(u)+'</option>').join('');
+  return hd(saved?esc(saved.name):'New recipe')+loggingNote()+
+    '<div class="qty"><input id="qty" inputmode="decimal" value="'+inp(cur.qty)+'" aria-label="Quantity to log"><span id="qtyu">'+esc(d.yu)+'</span></div>'+
+    mgHTML(rMacros())+
+    '<div id="err" class="err"></div>'+
+    '<div class="acts" style="margin-top:6px"><button class="btn" data-act="rlog">Log</button></div>'+
+    '<div class="acts'+(saved?' two':'')+'" style="margin-top:10px"><button class="btn sec" data-act="rsave"'+saveAttr()+'>Save</button>'+(saved?'<button class="btn sec" data-act="rsavenew">Save as new</button>':'')+'</div>'+
     '<label class="lb" for="r-name">Name</label><input class="in" id="r-name" value="'+esc(d.name)+'" placeholder="Recipe name">'+
     '<label class="lb" for="r-yq">Makes</label><div class="two"><input class="in" id="r-yq" inputmode="decimal" value="'+d.yq+'" aria-label="Amount the recipe makes"><select class="in" id="r-yu" aria-label="Unit">'+units+'</select></div>'+
-    '<div style="margin-top:10px">'+mgHTML(draftPer())+'</div><div class="sub" id="rnote" style="padding:0 4px">'+rnoteHTML()+'</div>'+
-    '<label class="lb">Ingredients (whole batch)</label>'+
-    '<div id="ings">'+d.ing.map((i,n)=>{const f=food(i.id);return '<div class="ing"><div><div class="nm">'+esc(f.name)+'</div><div class="sb" data-line="'+n+'">'+lineSub(i)+'</div></div><div class="rq"><input data-i="'+n+'" inputmode="decimal" value="'+fmt(i.q,2)+'" aria-label="Quantity of '+esc(f.name)+'"><span>'+esc(f.unit)+'</span></div><button class="ib" data-act="rremove" data-i="'+n+'" aria-label="Remove '+esc(f.name)+'">'+ic('x')+'</button></div>'}).join('')+(d.ing.length?'':'<div class="empty">No ingredients yet.</div>')+'</div><button class="row addrow" data-act="radd">'+ic('plus')+'Add ingredient</button>'+
-    '<div id="err" class="err"></div>'+
-    '<div id="rbtns">'+rbtnsHTML()+'</div>';
+    '<div class="lb" id="rbatch">'+batchTxt()+'</div>'+
+    '<div id="ings">'+d.ing.map((i,n)=>{const f=food(i.id);return '<div class="ing"><button class="inm" data-act="ingedit" data-id="'+f.id+'"><span class="nm">'+esc(f.name)+'</span><div class="sb" data-line="'+n+'">'+lineSub(i)+'</div></button><div class="rq"><input data-i="'+n+'" inputmode="decimal" value="'+inp(i.q)+'" aria-label="Quantity of '+esc(f.name)+'">'+unitHTML(f,i.u,'i',n)+'</div><button class="ib" data-act="rremove" data-i="'+n+'" aria-label="Remove '+esc(f.name)+'">'+ic('x')+'</button></div>'}).join('')+(d.ing.length?'':'<div class="empty">No ingredients yet.</div>')+'</div><button class="row addrow" data-act="radd">'+ic('plus')+'Add ingredient</button>'+
+    (saved?'<div class="acts"><button class="btn dg" data-act="rdel">Delete recipe</button></div>':'');
 }
-function rdiffers(){
-  const d=S.rd;if(!d||!d.id)return false;
-  const r=recipe(d.id);if(!r)return false;
-  return r.yq!==d.yq||r.yu!==d.yu||r.ing.length!==d.ing.length||r.ing.some((i,n)=>i.id!==d.ing[n].id||i.q!==d.ing[n].q);
-}
-function rbtnsHTML(){
-  const sn=rdiffers();
-  return '<div class="acts"><button class="btn" data-act="rlog">Log</button></div>'+
-    '<div class="acts'+(sn?' two':'')+'" style="margin-top:10px"><button class="btn sec" data-act="rsave">Save</button>'+(sn?'<button class="btn sec" data-act="rsavenew">Save as new</button>':'')+'</div>'+
-    (S.rd.id?'<div class="acts" style="margin-top:10px"><button class="btn dg" data-act="rdel">Delete recipe</button></div>':'');
-}
-function updateRBtns(){const b=document.getElementById('rbtns');if(b)b.innerHTML=rbtnsHTML()}
 function restoreRecipe(pv){
   if(!pv)return;
-  const r=recipe(pv.id);if(r){r.name=pv.name;r.yq=pv.yq;r.yu=pv.yu;r.ing=pv.ing.map(i=>({id:i.id,q:i.q}))}
+  const r=recipe(pv.id);if(!r)return;
+  const was=rdKey(recDraft(r)),yu=r.yu;
+  r.name=pv.name;r.yq=pv.yq;r.yu=pv.yu;r.ing=pv.ing.filter(i=>food(i.id)).map(cpIng);
+  if(pv.defQty>0)r.defQty=pv.defQty;else delete r.defQty;
+  /* an open screen of this recipe follows, unless it was edited again since */
+  stack.concat(cur).forEach(f=>{
+    if(!f.rd||f.rd.id!==r.id)return;
+    if(rdKey(f.rd)===was){f.rd=recDraft(r);if(yu!==r.yu)f.qty=recipeDefQty(r)}
+    f.base=rdKey(recDraft(r));
+  });
 }
 
 /* ---------- settings ---------- */
@@ -499,7 +570,7 @@ function vGoals(){
     '<label class="lb">Daily goals</label>'+
     '<div>'+['k','p','fat','c'].map(k=>'<div class="ing"><span class="nm m-'+k+'">'+L[k]+'</span><div class="rq"><input id="g-'+k+'" inputmode="decimal" value="'+d[k]+'" aria-label="'+L[k]+' goal"><span>'+U[k]+'</span></div></div>').join('')+'</div>'+
     '<div id="err" class="err"></div>'+
-    '<div class="acts"><button class="btn" data-act="gsave">Save</button></div>'+
+    '<div class="acts"><button class="btn" data-act="gsave"'+saveAttr()+'>Save</button></div>'+
     '<label class="lb">Backup</label><div class="acts two" style="margin-top:0"><button class="btn sec" data-act="exportfile">Download backup</button><button class="btn sec" data-act="exportcopy">Copy backup</button></div><div class="sub" style="padding:8px 4px 0">Saves your log, foods, recipes and goals as a JSON file.</div>'+
     '<label class="lb">Restore</label><div class="acts" style="margin-top:0"><button class="btn sec" data-act="pickfile">Restore from file</button></div><input type="file" id="restore-file" accept=".json,application/json" hidden>'+
     '<label class="lb" for="restore-text">Or paste the backup text</label><textarea class="in" id="restore-text" style="height:90px;padding:10px 14px" placeholder="Paste the backup JSON here"></textarea><div class="acts" style="margin-top:10px"><button class="btn sec" data-act="restoretext">Restore from pasted text</button></div>';
@@ -513,13 +584,13 @@ function confirmDlg(title,msg,ok,fn){
 function vEntry(){
   const e=log.find(x=>x.id===cur.id),x=S.xd,isR=e.kind==='recipe';
   const tm='<label class="lb" for="x-date">Date</label><input class="in" type="date" id="x-date" value="'+esc(x.date)+'" max="'+todayStr+'"><label class="lb" for="x-time">Time (24-hour)</label><input class="in" id="x-time" inputmode="numeric" value="'+esc(x.time)+'" placeholder="HH:MM">';
-  const acts='<div id="err" class="err"></div><div class="acts"><button class="btn" data-act="xsave">Save changes</button></div><div class="acts" style="margin-top:10px"><button class="btn dg" data-act="xdel">Remove entry</button></div>';
-  const q='<div class="qty"><input id="x-qty" inputmode="decimal" value="'+fmt(x.qty,2)+'" aria-label="Quantity"><span>'+esc(e.unit)+'</span></div>';
+  const acts='<div id="err" class="err"></div><div class="acts"><button class="btn" data-act="xsave"'+saveAttr()+'>Save changes</button></div><div class="acts" style="margin-top:10px"><button class="btn dg" data-act="xdel">Remove entry</button></div>';
+  const q='<div class="qty"><input id="x-qty" inputmode="decimal" value="'+inp(x.qty)+'" aria-label="Quantity">'+(isR?'<span>'+esc(e.unit)+'</span>':unitHTML(e.f,x.unit,'x'))+'</div>';
   if(isR){
     return hd(esc(e.name))+q+mgHTML(ingM(x.ing))+
-      '<div style="margin-top:8px">'+x.ing.map((i,n)=>'<div class="ing"><div><div class="nm">'+esc(i.name)+'</div><div class="sb" data-xline="'+n+'">'+macLine(mf(i,i.q))+'</div></div><div class="rq"><input data-xi="'+n+'" inputmode="decimal" value="'+fmt(i.q,2)+'" aria-label="Quantity of '+esc(i.name)+'"><span>'+esc(i.unit)+'</span></div><button class="ib" data-act="xrem" data-xi="'+n+'" aria-label="Remove '+esc(i.name)+'">'+ic('x')+'</button></div>').join('')+'</div><button class="row addrow" data-act="xadd">'+ic('plus')+'Add ingredient</button>'+tm+acts;
+      '<div style="margin-top:8px">'+x.ing.map((i,n)=>'<div class="ing"><div><div class="nm">'+esc(i.name)+'</div><div class="sb" data-xline="'+n+'">'+macLine(mf(i,i.q,i.u))+'</div></div><div class="rq"><input data-xi="'+n+'" inputmode="decimal" value="'+inp(i.q)+'" aria-label="Quantity of '+esc(i.name)+'">'+unitHTML(i,i.u,'xi',n)+'</div><button class="ib" data-act="xrem" data-xi="'+n+'" aria-label="Remove '+esc(i.name)+'">'+ic('x')+'</button></div>').join('')+'</div><button class="row addrow" data-act="xadd">'+ic('plus')+'Add ingredient</button>'+tm+acts;
   }
-  return hd(esc(e.name))+q+mgHTML(mf(e.f,x.qty))+tm+acts;
+  return hd(esc(e.name))+q+mgHTML(mf(e.f,x.qty,x.unit))+tm+acts;
 }
 
 /* ---------- shell ---------- */
@@ -530,21 +601,32 @@ function render(keep){
   const V={home:vHome,search:vSearchMain,isearch:vIsearch,rsearch:vRsearch,detail:vDetail,edit:vEdit,recipe:vRecipe,goals:vGoals,entry:vEntry};
   app.innerHTML=V[cur.view]();
   if(cur.view==='search'||cur.view==='isearch'||cur.view==='rsearch')updateList();
-  if(cur.view==='detail'){const q=document.getElementById('qty');if(q&&!keep){q.focus();q.select()}}
-  if(cur.view==='rsearch'){const q=document.getElementById('q');if(q&&!keep)q.focus()}
-  setHints();
-  window.scrollTo(0,keep?y:0);
+  if(!keep){
+    const id=cur.view==='detail'?'qty':cur.view==='rsearch'?'q':cur.foc,el=id&&document.getElementById(id);
+    if(el){el.focus();if(cur.view!=='rsearch')el.select()}
+  }
+  cur.foc=null;
+  setHints();app.classList.remove('kb');kbSpace();
+  window.scrollTo(0,keep?y:(cur.y||0));
 }
+/* room to scroll past an on-screen keyboard that covers the page instead of shrinking it.
+   Removed only when a screen is drawn: removing it on blur moves the page mid-tap, so the tap misses. */
+const TOUCH=window.matchMedia&&matchMedia('(pointer:coarse)').matches;
+function kbSpace(){
+  const a=document.activeElement;
+  if(TOUCH&&a&&app.contains(a)&&(a.tagName==='TEXTAREA'||(a.tagName==='INPUT'&&a.type!=='date'&&a.type!=='file')))app.classList.add('kb');
+}
+app.addEventListener('focusin',kbSpace);
 const CHAIN={edit:1,recipe:1,entry:1,goals:1};
-function chainEls(){return Array.from(app.querySelectorAll('input:not([type=file]),select'))}
+function chainEls(){return Array.from(app.querySelectorAll('input:not([type=file]):not([disabled]),select:not([disabled])'))}
 function setHints(){
   if(!CHAIN[cur.view])return;
   const els=chainEls();
-  els.forEach((el,i)=>{if(el.tagName==='INPUT')el.setAttribute('enterkeyhint',i<els.length-1?'next':'done')});
+  els.forEach((el,i)=>{if(el.tagName==='INPUT')el.setAttribute('enterkeyhint',cur.view==='recipe'&&el.id==='qty'?'go':i<els.length-1?'next':'done')});
 }
-function go(view,params){stack.push(cur);cur=Object.assign({view:view},params||{});render()}
+function go(view,params){cur.y=window.scrollY;stack.push(cur);cur=Object.assign({view:view},params||{});render()}
 function toHome(msg,undo){
-  stack=[];cur={view:'home'};S.q='';S.edirty=false;S.rdirty=false;S.gdirty=false;S.xdirty=false;render();
+  stack=[];cur={view:'home'};S.q='';render();
   if(msg)toast(msg,undo);
 }
 let toastTimer;
@@ -556,11 +638,11 @@ function toast(msg,undo){
   toastTimer=setTimeout(()=>{t.innerHTML=''},4000);
 }
 function leave(fn,all){
-  const dirty=all?(S.edirty||S.rdirty||S.gdirty||S.xdirty):((cur.view==='edit'&&S.edirty)||(cur.view==='recipe'&&S.rdirty)||(cur.view==='goals'&&S.gdirty)||(cur.view==='entry'&&S.xdirty));
+  const dirty=(all?stack.concat(cur):[cur]).some(isDirty);
   if(!dirty){fn();return}
   const d=document.getElementById('dlg');
   d.innerHTML='<div class="ov"><div class="sheet" role="dialog" aria-label="Discard changes"><h2>Discard changes?</h2><p>You have unsaved changes.</p><div class="acts"><button class="btn" data-act="keep">Keep editing</button><button class="btn sec" data-act="discard">Discard</button></div></div></div>';
-  window._discard=()=>{S.edirty=false;S.rdirty=false;S.gdirty=false;S.xdirty=false;fn()};
+  window._discard=fn;
 }
 function showErr(m){const e=document.getElementById('err');if(e)e.textContent=m}
 function startRestore(txt){
@@ -578,9 +660,14 @@ function startRestore(txt){
 function backupText(){
   return JSON.stringify({app:'macro-tracker',version:1,exported:new Date().toISOString(),goals:G,foods:foods,recipes:recipes,log:log},null,2);
 }
-function addIngToTarget(id,q){
-  if(S.ingTarget==='entry'){S.xd.ing.push(Object.assign(snapF(food(id)),{q:q}));S.xdirty=true;returnTo('entry')}
-  else{S.rd.ing.push({id:id,q:q});S.rdirty=true;returnTo('recipe')}
+function addIngToTarget(id,q,u){
+  const f=food(id);
+  if(S.ingTarget==='entry'){S.xd.ing.push(withU(Object.assign(snapF(f),{q:q}),f,u));returnTo('entry')}
+  else{
+    let n=stack.length-1;while(n>=0&&stack[n].view!=='recipe')n--;
+    if(n>=0)stack[n].rd.ing.push(withU({id:id,q:q},f,u));
+    returnTo('recipe');
+  }
 }
 function returnTo(view){
   let idx=-1;
@@ -588,50 +675,73 @@ function returnTo(view){
   if(idx>=0){cur=stack[idx];stack.length=idx;render()}else go(view);
 }
 function lastQty(id){
-  if(food(id).defQty>0)return food(id).defQty;
-  return food(id).per;
+  const f=food(id);
+  return f.defQty>0&&hasUnit(f,f.defU)?{qty:f.defQty,u:f.defU||null}:{qty:f.per,u:null};
 }
-function commitFood(){
-  const d=S.ed;
+function setLast(id,q,u){const f=food(id);f.defQty=q;if(u&&u!==f.unit)f.defU=u;else delete f.defU}
+/* free name: unchanged if unused, else the next free number, as in Oats (2) */
+function freeName(name,list){
+  const has=n=>list.some(x=>x.name.trim().toLowerCase()===n.toLowerCase());
+  if(!has(name))return name;
+  const m=/^(.*\S)\s*\((\d+)\)$/.exec(name),root=m?m[1]:name;
+  let n=m?+m[2]+1:2;while(has(root+' ('+n+')'))n++;
+  return root+' ('+n+')';
+}
+function buildFood(d){
   if(!d.name.trim()){showErr('Enter a name.');return null}
   if(!(d.per>0)){showErr('Enter an amount greater than zero for \u201Cper\u201D.');return null}
   const f={name:d.name.trim(),per:d.per,unit:d.unit,k:d.k,p:d.p,fat:d.fat,c:d.c};
-  if(d.id){const o=food(d.id);S.edChg=(o.per!==f.per||o.unit!==f.unit);if(S.edChg)f.defQty=f.per;Object.assign(o,f)}
-  else{d.id='f'+(++uid);f.defQty=f.per;S.edChg=true;foods.push(Object.assign({id:d.id},f))}
-  S.edirty=false;
-  return food(d.id);
+  if(d.sw>0&&(isGV(d.unit)||d.unit==='serve')){f.sw=d.sw;if(d.unit==='serve')f.su=d.su||'g'}
+  return f;
 }
-function commitRecipe(){
-  const d=S.rd;
-  if(!d.name.trim()){showErr('Name your recipe.');return null}
-  if(!(d.yq>0)){showErr('Enter how much the recipe makes.');return null}
-  if(!d.ing.length){showErr('Add an ingredient.');return null}
-  const ing=d.ing.map(i=>({id:i.id,q:i.q}));
-  S.rprev=null;
+function commitFood(){
+  const d=cur.ed,f=buildFood(d);if(!f)return null;
+  let o;
   if(d.id){
-    const r=recipe(d.id);
-    const ch=r.name!==d.name.trim()||rdiffers();
-    if(ch)S.rprev={id:r.id,name:r.name,yq:r.yq,yu:r.yu,ing:r.ing.map(i=>({id:i.id,q:i.q}))};
-    if(r.yu!==d.yu)delete r.defQty;
-    r.name=d.name.trim();r.yq=d.yq;r.yu=d.yu;r.ing=ing;
+    const bad=recipesUsing(d.id).filter(r=>r.ing.some(i=>i.id===d.id&&!hasUnit(f,i.u)));
+    if(bad.length){showErr('1 serve is needed by '+names(bad)+'. Change the quantity there first.');return null}
+    o=food(d.id);
+    const ch=o.per!==f.per||o.unit!==f.unit;
+    delete o.sw;delete o.su;Object.assign(o,f);
+    if(ch||!hasUnit(o,o.defU))setLast(o.id,o.per);
   }else{
-    const r={id:'r'+(++uid),name:d.name.trim(),yq:d.yq,yu:d.yu,ing:ing};recipes.push(r);d.id=r.id;
+    d.id='f'+(++uid);o=Object.assign({id:d.id},f,{defQty:f.per});foods.push(o);
   }
-  S.rdirty=false;
-  return recipe(d.id);
+  cur.ed=foodDraft(o);cur.base=edKey(cur.ed);
+  return o;
 }
-function openRecipe(r,pending,dirty,nm){
-  S.rd={id:r?r.id:null,name:r?r.name:(nm||''),yq:r?r.yq:1,yu:r?r.yu:'serve',ing:r?r.ing.map(i=>({id:i.id,q:i.q})):[]};
-  if(pending)S.rd.ing.push({id:pending.id,q:pending.q});
-  S.rdirty=!!dirty;
-  go('recipe');
+function checkRecipe(d){
+  if(!d.name.trim()){showErr('Name your recipe.');return false}
+  if(!(d.yq>0)){showErr('Enter how much the recipe makes.');return false}
+  if(!d.ing.length){showErr('Add an ingredient.');return false}
+  return true;
+}
+/* saves the open recipe. prev is the recipe as it was, for Undo; null if it was new */
+function commitRecipe(){
+  const d=cur.rd;if(!checkRecipe(d))return null;
+  let r,prev=null;
+  if(d.id){
+    r=recipe(d.id);prev=Object.assign(recDraft(r),{defQty:r.defQty});
+    if(r.yu!==d.yu)delete r.defQty;
+  }else{r={id:'r'+(++uid)};recipes.push(r)}
+  const changed=!prev||isDirty(cur);
+  r.name=d.name.trim();r.yq=d.yq;r.yu=d.yu;r.ing=d.ing.map(cpIng);
+  cur.rd=recDraft(r);cur.base=rdKey(cur.rd);
+  return{r:r,prev:prev,changed:changed};
+}
+/* pending: an item being added on the way in. nm: name typed in the recipe search */
+function openRecipe(r,pending,nm,over){
+  const d=r?recDraft(r):{id:null,name:nm||'',yq:1,yu:'serve',ing:[]};
+  const base=rdKey(r?d:Object.assign({},d,{name:''}));
+  if(pending)d.ing.push(withU({id:pending.id,q:pending.q},food(pending.id),pending.u));
+  go('recipe',Object.assign({rd:d,base:base,qty:recipeDefQty(r||d),qAuto:!(r&&r.defQty>0),foc:r?(pending?null:'qty'):(d.name?null:'r-name')},over));
 }
 
 const ACT={
   togglescope:()=>{S.scope=S.scope==='day'?'week':'day';render(true)},
   sprev:()=>{S.sday=shiftDay(S.sday,-1);render(true)},
   snext:()=>{if(S.sday<todayStr){S.sday=shiftDay(S.sday,1);render(true)}},
-  opensearch:()=>{S.q='';S.sort='pop';S.dir='desc';S.flt='all';go('search')},
+  opensearch:()=>{S.q='';S.sort='pop';S.dir='desc';S.flt='all';go('search',{foc:'q'})},
   flt:t=>{S.flt=t.dataset.v;render(true)},
   sdir:()=>{S.dir=S.dir==='asc'?'desc':'asc';render(true)},
   home:()=>leave(()=>toHome(),true),
@@ -641,63 +751,81 @@ const ACT={
   undo:()=>{if(window._undo)window._undo();document.getElementById('toast').innerHTML='';render(true)},
   pick:t=>{
     const kind=t.dataset.k,id=t.dataset.id;
-    go('detail',{kind:kind,id:id,qty:kind==='food'?lastQty(id):recipeDefQty(recipe(id)),ctx:cur.view==='isearch'?'ing':'log'});
+    if(kind==='recipe'){openRecipe(recipe(id));return}
+    go('detail',Object.assign({kind:'food',id:id,ctx:cur.view==='isearch'?'ing':'log'},lastQty(id)));
   },
   addnew:()=>{
     const ctx=cur.view==='isearch'?'ing':'log';
-    S.ed={id:null,name:S.q.trim(),per:100,unit:'g',k:0,p:0,fat:0,c:0,kManual:false};S.edirty=false;
-    go('edit',{ctx:ctx});
+    openEdit({id:null,name:S.q.trim(),per:100,unit:'g',k:0,p:0,fat:0,c:0,kManual:false},{ctx:ctx,isNew:true});
   },
   dlog:()=>{
     if(!(cur.qty>0)){showErr('Enter a quantity.');return}
-    if(cur.kind==='recipe'){
-      const r=recipe(cur.id);
-      const e=logAdd(logDate(),nowH(),'recipe',cur.id,cur.qty);r.defQty=cur.qty;
-      toHome(e.name+' logged',()=>{log=log.filter(x=>x.id!==e.id)});return;
-    }
-    const e=logAdd(logDate(),nowH(),'food',cur.id,cur.qty);food(cur.id).defQty=cur.qty;
+    const id=cur.id,e=logAdd(logDate(),nowH(),'food',id,cur.qty,cur.u);setLast(id,cur.qty,cur.u);
     toHome(e.name+' logged',()=>{log=log.filter(x=>x.id!==e.id)});
   },
-  dedit:()=>{S.ed=Object.assign({},food(cur.id));S.ed.kManual=Math.abs(S.ed.k-Math.round(4*S.ed.p+4*S.ed.c+9*S.ed.fat))>1;S.edirty=false;go('edit',{ctx:cur.ctx,qty:cur.qty})},
+  dedit:()=>openEdit(foodDraft(food(cur.id)),{ctx:cur.ctx}),
+  ingedit:t=>{S.ingTarget='recipe';openEdit(foodDraft(food(t.dataset.id)),{ctx:'ing',fromR:true})},
+  utog:t=>{
+    const w=t.dataset.w,n=+t.dataset.n;
+    const o=w==='qty'?cur:w==='x'?S.xd:w==='i'?cur.rd.ing[n]:S.xd.ing[n];
+    const f=w==='qty'?food(cur.id):w==='x'?log.find(y=>y.id===cur.id).f:w==='i'?food(o.id):o;
+    const line=w==='i'||w==='xi',qk=line?'q':'qty',uk=w==='x'?'unit':'u',to=otherUnit(f,o[uk]);
+    if(!to)return;
+    o[qk]=switchQ(f,o[qk],to);
+    if(w==='x')o.unit=to;else withU(o,f,to);
+    render(true);
+    const el=app.querySelector(w==='qty'?'#qty':w==='x'?'#x-qty':w==='i'?'input[data-i="'+n+'"]':'input[data-xi="'+n+'"]');
+    if(el){el.focus({preventScroll:true});el.select()}
+  },
   dtorecipe:()=>{
     if(!(cur.qty>0)){showErr('Enter a quantity.');return}
-    food(cur.id).defQty=cur.qty;
-    if(cur.ctx==='ing'){addIngToTarget(cur.id,cur.qty)}
-    else{S.q='';go('rsearch',{pending:{id:cur.id,q:cur.qty},mode:'add'})}
+    setLast(cur.id,cur.qty,cur.u);
+    if(cur.ctx==='ing')addIngToTarget(cur.id,cur.qty,cur.u);
+    else{S.q='';go('rsearch',{pending:{id:cur.id,q:cur.qty,u:cur.u}})}
   },
-  editrecipe:()=>openRecipe(recipe(cur.id),null,false),
+  /* existing item: back to the screen it was opened from. New item: on to its Item screen. */
   esave:()=>{
-    const f=commitFood();if(!f)return;
-    const d={view:'detail',kind:'food',id:f.id,qty:S.edChg?f.per:(cur.qty||f.per),ctx:cur.ctx};
-    const prev=stack[stack.length-1];
-    if(prev&&prev.view==='detail'&&prev.id===f.id)stack.pop();
-    cur=d;render();
+    const o=food(cur.ed.id),was=o?o.per+o.unit:'',f=commitFood();if(!f)return;
+    if(cur.isNew){ACT.etolog();return}
+    cur=stack.pop()||{view:'home'};
+    if(cur.view==='detail'&&cur.id===f.id&&was!==f.per+f.unit){cur.qty=f.per;cur.u=null}
+    render();
+  },
+  etolog:()=>{
+    if(isDirty(cur)&&!commitFood())return;
+    const f=food(cur.ed.id);cur={view:'detail',kind:'food',id:f.id,qty:f.per,u:null,ctx:cur.ctx};render();
+  },
+  esavenew:()=>{
+    const f=buildFood(cur.ed);if(!f)return;
+    f.name=freeName(f.name,foods);
+    const n=Object.assign({id:'f'+(++uid)},f,{defQty:f.per});foods.push(n);
+    cur.ed=foodDraft(food(cur.ed.id));cur.base=edKey(cur.ed);
+    openEdit(foodDraft(n),{ctx:cur.ctx,isNew:true});
   },
   eaddrec:()=>{
     const f=commitFood();if(!f)return;
-    if(cur.ctx==='ing'){addIngToTarget(f.id,f.per)}
-    else{S.q='';go('rsearch',{pending:{id:f.id,q:f.per},mode:'add'})}
+    if(cur.ctx==='ing')addIngToTarget(f.id,f.per);
+    else{S.q='';go('rsearch',{pending:{id:f.id,q:f.per}})}
   },
   rpick:t=>{
-    const r=recipe(t.dataset.id);
-    openRecipe(r,cur.pending,!!cur.pending);
+    openRecipe(recipe(t.dataset.id),cur.pending);
   },
-  rnew:()=>openRecipe(null,cur.pending,!!cur.pending||!!S.q.trim(),S.q.trim()),
-  radd:()=>{S.ingTarget='recipe';S.q='';S.sort='pop';S.dir='desc';go('isearch',{})},
-  xadd:()=>{S.ingTarget='entry';S.q='';S.sort='pop';S.dir='desc';go('isearch',{})},
-  goals:()=>{S.gd={k:G.k,p:G.p,fat:G.fat,c:G.c};S.gdirty=false;go('goals')},
+  rnew:()=>openRecipe(null,cur.pending,S.q.trim()),
+  radd:()=>{S.ingTarget='recipe';S.q='';S.sort='pop';S.dir='desc';go('isearch',{foc:'q'})},
+  xadd:()=>{S.ingTarget='entry';S.q='';S.sort='pop';S.dir='desc';go('isearch',{foc:'q'})},
+  goals:()=>{S.gd={k:G.k,p:G.p,fat:G.fat,c:G.c};go('goals',{base:JSON.stringify(S.gd)})},
   gsave:()=>{
     const d=S.gd;
     if(!(d.k>0&&d.p>0&&d.fat>0&&d.c>0)){showErr('Enter a number greater than zero for every goal.');return}
-    Object.assign(G,d);S.gdirty=false;
+    Object.assign(G,d);
     cur=stack.pop()||{view:'home'};render();
   },
   entry:t=>{
     const e=log.find(y=>y.id===+t.dataset.id);
-    S.xd={date:e.date,time:fmtTime(e.h),qty:e.qty,qv:e.qty,ing:e.ing?e.ing.map(i=>Object.assign({},i)):null};
-    S.xdirty=false;go('entry',{id:e.id});
+    S.xd={date:e.date,time:fmtTime(e.h),qty:e.qty,qv:e.qty,unit:e.unit,ing:e.ing?e.ing.map(i=>Object.assign({},i)):null};
+    go('entry',{id:e.id,base:JSON.stringify(S.xd)});
   },
-  xrem:t=>{S.xd.ing.splice(+t.dataset.xi,1);S.xdirty=true;render(true)},
+  xrem:t=>{S.xd.ing.splice(+t.dataset.xi,1);render(true)},
   xsave:()=>{
     const e=log.find(y=>y.id===cur.id),x=S.xd;
     const mt=/^(\d{1,2}):?(\d{2})$/.exec(String(x.time).trim());
@@ -709,9 +837,9 @@ const ACT={
       if(x.ing.some(i=>!(i.q>0))){showErr('Enter a quantity for every ingredient.');return}
       e.ing=x.ing.map(i=>Object.assign({},i));
     }
-    e.qty=x.qty;
+    e.qty=x.qty;e.unit=x.unit;
     e.date=x.date;if(S.scope==='day')S.sday=e.date;
-    e.h=Number(mt[1])+Number(mt[2])/60;e.m=entryM(e);S.xdirty=false;
+    e.h=Number(mt[1])+Number(mt[2])/60;e.m=entryM(e);
     cur=stack.pop()||{view:'home'};render();
   },
   xdel:()=>{
@@ -719,34 +847,37 @@ const ACT={
     const what=e.name+', '+fmt(e.qty)+' '+e.unit;
     confirmDlg('Remove '+what+'?','It will be removed from your log.','Remove',()=>{
       const idx=log.findIndex(y=>y.id===e.id);const old=log.splice(idx,1)[0];
-      S.xdirty=false;cur=stack.pop()||{view:'home'};render();
+      cur=stack.pop()||{view:'home'};render();
       toast('Removed '+old.name,()=>{log.splice(idx,0,old)});
     });
   },
   edel:()=>{
-    const id=S.ed.id,f=food(id),used=recipes.filter(r=>r.ing.some(i=>i.id===id));
-    if(used.length){confirmDlg('Can’t delete '+f.name,f.name+' is used in '+used.map(r=>r.name).join(', ')+'. Remove it from '+(used.length>1?'those recipes':'that recipe')+' first.');return}
+    const id=cur.ed.id,f=food(id),used=recipesUsing(id);
+    if(used.length){confirmDlg('Can’t delete '+f.name,f.name+' is used in '+names(used)+'. Remove it from '+(used.length>1?'those recipes':'that recipe')+' first.');return}
     confirmDlg('Delete '+f.name+'?','Past log entries aren’t affected.','Delete',()=>{
       const idx=foods.findIndex(x=>x.id===id);const old=foods.splice(idx,1)[0];
-      S.edirty=false;toHome('Deleted '+old.name,()=>{foods.splice(idx,0,old)});
+      const undo=()=>{foods.splice(idx,0,old)},gone=s=>s.id===id||(s.ed&&s.ed.id===id)||(s.pending&&s.pending.id===id);
+      stack=stack.filter(s=>!gone(s));
+      /* opened from a recipe or log entry: go back to it and keep its unsaved changes */
+      const v=stack.map(s=>s.view).filter(x=>x==='recipe'||x==='entry').pop();
+      if(v){returnTo(v);toast('Deleted '+old.name,undo)}else toHome('Deleted '+old.name,undo);
     });
   },
   rdel:()=>{
-    const id=S.rd.id,r=recipe(id);
+    const id=cur.rd.id,r=recipe(id);
     confirmDlg('Delete '+r.name+'?','Past log entries aren’t affected.','Delete',()=>{
       const idx=recipes.findIndex(x=>x.id===id);const old=recipes.splice(idx,1)[0];
-      S.rdirty=false;toHome('Deleted '+old.name,()=>{recipes.splice(idx,0,old)});
+      toHome('Deleted '+old.name,()=>{recipes.splice(idx,0,old)});
     });
   },
   rsavenew:()=>{
-    const d=S.rd,nm=d.name.trim();
-    if(!nm){showErr('Name your recipe.');return}
-    if(!(d.yq>0)){showErr('Enter how much the recipe makes.');return}
-    if(!d.ing.length){showErr('Add an ingredient.');return}
-    if(recipes.some(r=>r.name.trim().toLowerCase()===nm.toLowerCase())){showErr('A recipe called “'+nm+'” already exists. Choose a different name.');return}
-    const r={id:'r'+(++uid),name:nm,yq:d.yq,yu:d.yu,ing:d.ing.map(i=>({id:i.id,q:i.q}))};recipes.push(r);
-    S.rd={id:r.id,name:r.name,yq:r.yq,yu:r.yu,ing:r.ing.map(i=>({id:i.id,q:i.q}))};S.rdirty=false;
-    render(true);toast('Saved as '+r.name);
+    const d=cur.rd;if(!checkRecipe(d))return;
+    const r={id:'r'+(++uid),name:freeName(d.name.trim(),recipes),yq:d.yq,yu:d.yu,ing:d.ing.map(cpIng)},q=cur.qty,qa=cur.qAuto;recipes.push(r);
+    /* the original goes back to how it was last saved */
+    const o=recipe(d.id);if(o.yu!==d.yu){cur.qty=recipeDefQty(o);cur.qAuto=!(o.defQty>0)}
+    cur.rd=recDraft(o);cur.base=rdKey(cur.rd);
+    openRecipe(r,null,'',q>0?{qty:q,qAuto:qa}:null);
+    toast('Saved as '+r.name);
   },
   dok:()=>{document.getElementById('dlg').innerHTML='';if(window._dok)window._dok()},
   dcancel:()=>{document.getElementById('dlg').innerHTML=''},
@@ -766,16 +897,18 @@ const ACT={
       navigator.clipboard.writeText(t).then(()=>toast('Backup copied'),()=>toast('Copy blocked in this browser'));
     }else toast('Copy not supported here');
   },
-  rremove:t=>{S.rd.ing.splice(+t.dataset.i,1);S.rdirty=true;render(true)},
+  rremove:t=>{cur.rd.ing.splice(+t.dataset.i,1);render(true)},
   rlog:()=>{
-    const r=commitRecipe();if(!r)return;
-    const qty=recipeDefQty(r);
-    const e=logAdd(logDate(),nowH(),'recipe',r.id,qty);r.defQty=qty;
-    const pv=S.rprev;toHome(r.name+' saved and logged',()=>{log=log.filter(x=>x.id!==e.id);restoreRecipe(pv)});
+    const qty=cur.qty;
+    if(!(cur.rd.yq>0)){showErr('Enter how much the recipe makes.');return}
+    if(!(qty>0)){showErr('Enter a quantity.');return}
+    const c=commitRecipe();if(!c)return;
+    const e=logAdd(logDate(),nowH(),'recipe',c.r.id,qty);c.r.defQty=qty;
+    toHome(c.r.name+(c.changed?' saved and logged':' logged'),()=>{log=log.filter(x=>x.id!==e.id);restoreRecipe(c.prev)});
   },
   rsave:()=>{
-    const r=commitRecipe();if(!r)return;
-    const pv=S.rprev;toHome(r.name+' saved',pv?()=>restoreRecipe(pv):null);
+    const c=commitRecipe();if(!c)return;
+    render(true);toast(c.r.name+' saved',c.prev?()=>restoreRecipe(c.prev):null);
   }
 };
 app.addEventListener('click',e=>{
@@ -788,6 +921,10 @@ document.addEventListener('click',e=>{
 });
 app.addEventListener('keydown',e=>{
   if(e.key==='Enter'&&e.target.getAttribute('role')==='button')e.target.click();
+  if(e.key==='Enter'&&e.target.id==='qty'){
+    e.preventDefault();if(e.repeat)return;
+    ACT[cur.view==='recipe'?'rlog':cur.ctx==='ing'?'dtorecipe':'dlog']();return;
+  }
   if(e.key==='Enter'&&e.target.tagName==='INPUT'&&CHAIN[cur.view]){
     e.preventDefault();
     const els=chainEls(),nx=els[els.indexOf(e.target)+1];
@@ -802,26 +939,18 @@ app.addEventListener('change',e=>{
   if(e.target.id==='e-unit'){const k=document.getElementById('e-kj');if(k){k.focus();k.select()}}
   if(e.target.id==='restore-file'){const f=e.target.files&&e.target.files[0];if(f){const rd=new FileReader();rd.onload=()=>startRestore(String(rd.result));rd.readAsText(f)}e.target.value=''}
 });
-app.addEventListener('input',e=>{
+app.addEventListener('input',e=>{onInput(e);updSave()});
+function onInput(e){
   const t=e.target,id=t.id||'';
   if(id==='q'){S.q=t.value;updateList();return}
   if(id==='sortsel'){S.sort=t.value;S.dir=DEFDIR[S.sort];render(true);return}
   if(id==='qty'){
     cur.qty=num(t.value);
-    if(cur.kind==='recipe'){
-      const r=recipe(cur.id),f=cur.qty/yq(r);
-      setMG(recipeMacros(r,cur.qty));
-      r.ing.forEach((i,n)=>{
-        const fd=food(i.id),q=i.q*f;
-        const a=document.querySelector('[data-dl="'+n+'"]'),b=document.querySelector('[data-dq="'+n+'"]');
-        if(a)a.innerHTML=macLine(mf(fd,q));
-        if(b)b.textContent=fmt(q)+' '+fd.unit;
-      });
-    }else setMG(mf(food(cur.id),cur.qty));
+    if(cur.view==='recipe'){cur.qAuto=false;setMG(rMacros())}else setMG(mf(food(cur.id),cur.qty,cur.u));
     return;
   }
   if(id.indexOf('e-')===0){
-    const k=id.slice(2),ed=S.ed;S.edirty=true;
+    const k=id.slice(2),ed=cur.ed;
     const auto=()=>Math.round(4*ed.p+4*ed.c+9*ed.fat);
     const setE=kc=>{
       ed.k=kc;
@@ -830,7 +959,12 @@ app.addEventListener('input',e=>{
       if(b&&document.activeElement!==b)b.value=Math.round(kc*KJ);
     };
     if(k==='name')ed.name=t.value;
-    else if(k==='unit')ed.unit=t.value;
+    else if(k==='unit'){
+      if(t.value==='serve'){if(isGV(ed.unit))ed.su=ed.unit;ed.per=1;const pe=document.getElementById('e-per');if(pe)pe.value=1}
+      ed.unit=t.value;document.getElementById('swbox').innerHTML=swHTML(ed);setHints();
+    }
+    else if(k==='sw')ed.sw=num(t.value);
+    else if(k==='su')ed.su=t.value;
     else if(k==='per')ed.per=num(t.value);
     else if(k==='kj'){const v=t.value.trim();ed.kManual=v!=='';setE(v===''?auto():r1(num(v)/KJ))}
     else if(k==='k'){const v=t.value.trim();ed.kManual=v!=='';setE(v===''?auto():num(v))}
@@ -839,37 +973,37 @@ app.addEventListener('input',e=>{
   }
   if(id==='x-qty'){
     const e=log.find(y=>y.id===cur.id),n=num(t.value);
-    S.xdirty=true;S.xd.qty=n;
+    S.xd.qty=n;
     if(e.kind==='recipe'){
       if(n>0&&S.xd.qv>0){
         const f=n/S.xd.qv;S.xd.ing.forEach(i=>{i.q*=f});S.xd.qv=n;
         document.querySelectorAll('input[data-xi]').forEach((el,k)=>{
-          el.value=fmt(S.xd.ing[k].q,2);
+          el.value=inp(S.xd.ing[k].q);
           const ln=document.querySelector('[data-xline="'+k+'"]');
-          if(ln)ln.innerHTML=macLine(mf(S.xd.ing[k],S.xd.ing[k].q));
+          if(ln)ln.innerHTML=macLine(mf(S.xd.ing[k],S.xd.ing[k].q,S.xd.ing[k].u));
         });
         setMG(ingM(S.xd.ing));
       }
-    }else setMG(mf(e.f,n));
+    }else setMG(mf(e.f,n,S.xd.unit));
     return;
   }
-  if(id==='x-date'){S.xd.date=t.value;S.xdirty=true;return}
-  if(id==='x-time'){S.xd.time=t.value;S.xdirty=true;return}
+  if(id==='x-date'){S.xd.date=t.value;return}
+  if(id==='x-time'){S.xd.time=t.value;return}
   if(t.dataset&&t.dataset.xi!==undefined){
-    const n=+t.dataset.xi,i=S.xd.ing[n];i.q=num(t.value);S.xdirty=true;
-    const ln=document.querySelector('[data-xline="'+n+'"]');if(ln)ln.innerHTML=macLine(mf(i,i.q));
+    const n=+t.dataset.xi,i=S.xd.ing[n];i.q=num(t.value);
+    const ln=document.querySelector('[data-xline="'+n+'"]');if(ln)ln.innerHTML=macLine(mf(i,i.q,i.u));
     setMG(ingM(S.xd.ing));return;
   }
-  if(id.indexOf('g-')===0){S.gd[id.slice(2)]=num(t.value);S.gdirty=true;return}
-  if(id==='r-name'){S.rd.name=t.value;S.rdirty=true;return}
-  if(id==='r-yq'){S.rd.yq=num(t.value);S.rdirty=true;refreshRecipeCells();updateRBtns();return}
-  if(id==='r-yu'){S.rd.yu=t.value;S.rdirty=true;refreshRecipeCells();updateRBtns();return}
+  if(id.indexOf('g-')===0){S.gd[id.slice(2)]=num(t.value);return}
+  if(id==='r-name'){cur.rd.name=t.value;return}
+  if(id==='r-yq'){cur.rd.yq=num(t.value);if(cur.qAuto)resetQty();refreshRecipe();return}
+  if(id==='r-yu'){cur.rd.yu=t.value;resetQty();refreshRecipe();return}
   if(t.dataset&&t.dataset.i!==undefined){
-    const n=+t.dataset.i;S.rd.ing[n].q=num(t.value);S.rdirty=true;
-    const sub=document.querySelector('[data-line="'+n+'"]');if(sub)sub.innerHTML=lineSub(S.rd.ing[n]);
-    refreshRecipeCells();updateRBtns();
+    const n=+t.dataset.i;cur.rd.ing[n].q=num(t.value);
+    const sub=document.querySelector('[data-line="'+n+'"]');if(sub)sub.innerHTML=lineSub(cur.rd.ing[n]);
+    refreshRecipe();
   }
-});
+}
 window.addEventListener('pagehide',save);
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden){save();return}
