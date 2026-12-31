@@ -69,7 +69,7 @@ button.srch span{color:var(--mute);font-size:17px}
 .row .ls{display:block;font-size:13px;color:var(--mute);margin-top:2px}
 .m-k{color:var(--k)}.m-p{color:var(--p)}.m-fat{color:var(--fat)}.m-c{color:var(--c)}
 .ls .hl,.sb .hl{font-weight:700}
-.addbar{position:sticky;bottom:0;padding:10px 0 6px;background:linear-gradient(to top,var(--bg) 70%,transparent)}
+.addbar{position:fixed;top:0;left:50%;width:100%;max-width:480px;box-sizing:border-box;z-index:5;padding:10px 16px calc(6px + env(safe-area-inset-bottom,0px));background:linear-gradient(to top,var(--bg) 70%,transparent)}
 .addbar button{display:flex;align-items:center;gap:8px;width:100%;height:54px;padding:0 16px;border-radius:14px;background:var(--ink);color:var(--bg);font-weight:600;font-size:16px}
 .chips{display:flex;gap:8px;margin:4px 0 0;flex-wrap:wrap}
 .chip{padding:8px 14px;border-radius:999px;border:0.5px solid var(--line);background:var(--card);font-size:14px;font-weight:500;flex:none;white-space:nowrap}
@@ -113,6 +113,9 @@ select.in{appearance:none;-webkit-appearance:none}
 .swr select.in{flex:none;width:80px}
 .swr .un{flex:none;font-size:17px;color:var(--mute)}
 #app.kb{padding-bottom:55vh}
+.barsp{height:76px}
+.nmn{color:var(--danger);font-size:14px;padding:6px 4px 0}
+.nmn:empty{display:none}
 .err{color:var(--danger);font-size:14px;min-height:20px;margin-top:10px}
 .ing{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 4px;border-bottom:0.5px solid var(--line)}
 .ing .nm{font-weight:500}
@@ -210,7 +213,7 @@ const H=(h,m)=>h+m/60;
 const nowH=()=>{const n=new Date();return n.getHours()+n.getMinutes()/60};
 const fmtTime=h=>{const m=Math.round(h*60);return pad(Math.floor(m/60))+':'+pad(m%60)};
 const macLine=(m,hl)=>'<span class="m-k'+(hl==='k'?' hl':'')+'">'+fmt(m.k,0)+' kcal</span> · <span class="m-p'+(hl==='p'?' hl':'')+'">P '+fmt(m.p)+'</span> · <span class="m-fat'+(hl==='fat'?' hl':'')+'">F '+fmt(m.fat)+'</span> · <span class="m-c'+(hl==='c'?' hl':'')+'">C '+fmt(m.c)+'</span>';
-function snapF(f){const s={name:f.name,unit:f.unit,per:f.per,k:f.k,p:f.p,fat:f.fat,c:f.c};if(f.sw>0)s.sw=f.sw;if(f.su)s.su=f.su;return s}
+function snapF(f){const s={fid:f.id,name:f.name,unit:f.unit,per:f.per,k:f.k,p:f.p,fat:f.fat,c:f.c};if(f.sw>0)s.sw=f.sw;if(f.su)s.su=f.su;return s}
 function ingM(l){return l.reduce((a,i)=>addM(a,mf(i,i.q,i.u)),Z)}
 function entryM(e){return e.kind==='recipe'?ingM(e.ing):mf(e.f,e.qty,e.unit)}
 let log=[];
@@ -394,16 +397,25 @@ function updateList(){
   document.getElementById('list').innerHTML=listHTML(mode,S.q);
   const ab=document.getElementById('addbar');
   ab.innerHTML=addbarHTML(mode,S.q);
-  ab.style.display=ab.innerHTML?'block':'none';
+  placeBar();
 }
+/* Keeps the Add new button on the bottom edge of the visible area. Set from the top, because
+   Firefox on Android moves bottom-anchored elements for its address bar as well as the keyboard. */
+function placeBar(){
+  const ab=document.getElementById('addbar');if(!ab)return;
+  const vv=window.visualViewport,bottom=vv?vv.offsetTop+vv.height:window.innerHeight;
+  ab.style.transform='translate(-50%,'+Math.round(bottom-ab.offsetHeight)+'px)';
+}
+if(window.visualViewport){visualViewport.addEventListener('resize',placeBar);visualViewport.addEventListener('scroll',placeBar)}
+window.addEventListener('resize',placeBar);
 function searchBlock(ph){
-  return '<div class="srch">'+ic('search')+'<input id="q" type="search" autocomplete="off" autocapitalize="none" placeholder="'+ph+'" value="'+esc(S.q)+'"></div><div id="list" style="margin-top:6px"></div><div id="addbar" class="addbar"></div>';
+  return '<div class="srch">'+ic('search')+'<input id="q" type="search" autocomplete="off" autocapitalize="none" placeholder="'+ph+'" value="'+esc(S.q)+'"></div><div id="list" style="margin-top:6px"></div><div class="barsp"></div><div id="addbar" class="addbar"></div>';
 }
 function vSearch(mode){
   const isI=mode==='isearch';
   const chips=isI?'':'<div class="chips">'+[['all','All'],['food','Foods'],['recipe','Recipes']].map(([v,l])=>'<button class="chip'+(S.flt===v?' on':'')+'" data-act="flt" data-v="'+v+'">'+l+'</button>').join('')+'</div>';
   const sort='<div class="sortrow"><select class="in sel" id="sortsel" aria-label="Sort by">'+SORTS.map(([v,l])=>'<option value="'+v+'"'+(S.sort===v?' selected':'')+'>'+l+'</option>').join('')+'</select><button class="chip" data-act="sdir">'+(S.dir==='asc'?'↑ Ascending':'↓ Descending')+'</button></div>';
-  return '<div class="hd"><button class="ib" data-act="back" aria-label="Back">'+ic('back')+'</button><div class="srch">'+ic('search')+'<input id="q" type="search" autocomplete="off" autocapitalize="none" placeholder="'+(isI?'Add ingredient: search foods':'Search or add food')+'" value="'+esc(S.q)+'"></div></div>'+chips+sort+'<div id="list" style="margin-top:6px"></div><div id="addbar" class="addbar"></div>';
+  return '<div class="hd"><button class="ib" data-act="back" aria-label="Back">'+ic('back')+'</button><div class="srch">'+ic('search')+'<input id="q" type="search" autocomplete="off" autocapitalize="none" placeholder="'+(isI?'Add ingredient: search foods':'Search or add food')+'" value="'+esc(S.q)+'"></div></div>'+chips+sort+'<div id="list" style="margin-top:6px"></div><div class="barsp"></div><div id="addbar" class="addbar"></div>';
 }
 const vSearchMain=()=>vSearch('home');
 const vIsearch=()=>vSearch('isearch');
@@ -476,10 +488,24 @@ function frameKey(f){
   return f.view==='edit'?edKey(f.ed):f.view==='recipe'?rdKey(f.rd):f.view==='goals'?JSON.stringify(S.gd):f.view==='entry'?JSON.stringify(S.xd):'';
 }
 const isDirty=f=>f.base!==undefined&&frameKey(f)!==f.base;
+/* names are unique within items and within recipes. A name left as saved is always allowed. */
+const norm=n=>n.trim().toLowerCase();
+function nameOk(f){
+  const d=f.ed||f.rd;if(!d)return true;
+  const list=f.ed?foods:recipes,n=norm(d.name),o=d.id&&list.find(x=>x.id===d.id);
+  return !!(o&&norm(o.name)===n)||!list.some(x=>x.id!==d.id&&norm(x.name)===n);
+}
+const nameNote=()=>'<div id="nmn" class="nmn">'+(nameOk(cur)?'':'Name already used')+'</div>';
 /* something to save: any change, or a new item or recipe that has a name */
-const canSave=f=>{const d=f.ed||f.rd;return isDirty(f)||!!(d&&!d.id&&d.name.trim())};
+const canSave=f=>{const d=f.ed||f.rd;return nameOk(f)&&(isDirty(f)||!!(d&&!d.id&&d.name.trim()))};
+/* buttons that save on the way to something else */
+const nameAttr=()=>' data-nm="1"'+(nameOk(cur)?'':' disabled');
 const saveAttr=()=>' data-save="1"'+(canSave(cur)?'':' disabled');
-function updSave(){const b=app.querySelector('[data-save]');if(b)b.disabled=!canSave(cur)}
+function updSave(){const b=app.querySelector('[data-save]');if(b)b.disabled=!canSave(cur);
+  const n=document.getElementById('nmn');if(!n)return;
+  const good=nameOk(cur);n.textContent=good?'':'Name already used';
+  app.querySelectorAll('[data-nm]').forEach(x=>{x.disabled=!good});
+}
 function openEdit(d,p){go('edit',Object.assign({ed:d,base:edKey(d)},p))}
 /* recipes that hold an item: saved ones, plus any open recipe not yet saved */
 function recipesUsing(id){
@@ -491,7 +517,7 @@ function recipesUsing(id){
   });
   return u;
 }
-const names=a=>a.map(r=>r.name).join(', ');
+const names=a=>Array.from(new Set(a.map(r=>r.name))).join(', ');
 function swHTML(d){
   if(!isGV(d.unit)&&d.unit!=='serve')return '';
   const su=d.su||'g';
@@ -503,10 +529,9 @@ function vEdit(){
   const units=UNITS.indexOf(d.unit)<0?UNITS.concat([d.unit]):UNITS;
   const cell=(k,l,val)=>'<label class="mc '+k+'"><input id="e-'+k+'" inputmode="decimal" value="'+val+'" aria-label="'+l+'"><span>'+l+'</span></label>';
   const b2=[];
-  if(cur.isNew&&d.id&&cur.ctx!=='ing')b2.push('<button class="btn sec" data-act="etolog">Go to Log</button>');
-  if(!cur.fromR)b2.push('<button class="btn sec" data-act="eaddrec">'+addLabel(cur.ctx)+'</button>');
+  if(!cur.fromR)b2.push('<button class="btn sec" data-act="eaddrec"'+nameAttr()+'>'+addLabel(cur.ctx)+'</button>');
   return hd(d.id?'Edit item':'New item')+
-    '<label class="lb" for="e-name">Name</label><input class="in" id="e-name" value="'+esc(d.name)+'" placeholder="Food name">'+
+    '<label class="lb" for="e-name">Name</label><input class="in" id="e-name" value="'+esc(d.name)+'" placeholder="Food name">'+nameNote()+
     '<div class="two"><div><label class="lb" for="e-per">Per</label><input class="in" id="e-per" inputmode="decimal" value="'+d.per+'"></div>'+
     '<div><label class="lb" for="e-unit">Unit</label><select class="in" id="e-unit"'+(used.length?' disabled':'')+'>'+units.map(u=>'<option'+(u===d.unit?' selected':'')+'>'+esc(u)+'</option>').join('')+'</select></div></div>'+
     (used.length?'<div class="sub" style="padding:8px 4px 0">Unit is locked: used in '+esc(names(used))+'.</div>':'')+
@@ -515,7 +540,7 @@ function vEdit(){
     '<div class="mg ed e3">'+cell('p','P',d.p)+cell('fat','F',d.fat)+cell('c','C',d.c)+'</div>'+
     '<div id="swbox">'+swHTML(d)+'</div>'+
     '<div id="err" class="err"></div>'+
-    '<div class="acts'+(d.id?' two':'')+'"><button class="btn" data-act="esave"'+saveAttr()+'>Save</button>'+(d.id?'<button class="btn sec" data-act="esavenew">Save as new</button>':'')+'</div>'+
+    '<div class="acts'+(d.id?' two':'')+'"><button class="btn" data-act="esave"'+saveAttr()+'>Save</button>'+(d.id?'<button class="btn sec" data-act="edup">Duplicate</button>':'')+'</div>'+
     (b2.length?'<div class="acts'+(b2.length>1?' two':'')+'" style="margin-top:10px">'+b2.join('')+'</div>':'')+
     (d.id?'<div class="acts" style="margin-top:10px"><button class="btn dg" data-act="edel">Delete item</button></div>':'');
 }
@@ -541,9 +566,9 @@ function vRecipe(){
     '<div class="qty"><input id="qty" inputmode="decimal" value="'+inp(cur.qty)+'" aria-label="Quantity to log"><span id="qtyu">'+esc(d.yu)+'</span></div>'+
     mgHTML(rMacros())+
     '<div id="err" class="err"></div>'+
-    '<div class="acts" style="margin-top:6px"><button class="btn" data-act="rlog">Log</button></div>'+
-    '<div class="acts'+(saved?' two':'')+'" style="margin-top:10px"><button class="btn sec" data-act="rsave"'+saveAttr()+'>Save</button>'+(saved?'<button class="btn sec" data-act="rsavenew">Save as new</button>':'')+'</div>'+
-    '<label class="lb" for="r-name">Name</label><input class="in" id="r-name" value="'+esc(d.name)+'" placeholder="Recipe name">'+
+    '<div class="acts" style="margin-top:6px"><button class="btn" data-act="rlog"'+nameAttr()+'>Log</button></div>'+
+    '<div class="acts'+(saved?' two':'')+'" style="margin-top:10px"><button class="btn sec" data-act="rsave"'+saveAttr()+'>Save</button>'+(saved?'<button class="btn sec" data-act="rdup">Duplicate</button>':'')+'</div>'+
+    '<label class="lb" for="r-name">Name</label><input class="in" id="r-name" value="'+esc(d.name)+'" placeholder="Recipe name">'+nameNote()+
     '<label class="lb" for="r-yq">Makes</label><div class="two"><input class="in" id="r-yq" inputmode="decimal" value="'+d.yq+'" aria-label="Amount the recipe makes"><select class="in" id="r-yu" aria-label="Unit">'+units+'</select></div>'+
     '<div class="lb" id="rbatch">'+batchTxt()+'</div>'+
     '<div id="ings">'+d.ing.map((i,n)=>{const f=food(i.id);return '<div class="ing"><button class="inm" data-act="ingedit" data-id="'+f.id+'"><span class="nm">'+esc(f.name)+'</span><div class="sb" data-line="'+n+'">'+lineSub(i)+'</div></button><div class="rq"><input data-i="'+n+'" inputmode="decimal" value="'+inp(i.q)+'" aria-label="Quantity of '+esc(f.name)+'">'+unitHTML(f,i.u,'i',n)+'</div><button class="ib" data-act="rremove" data-i="'+n+'" aria-label="Remove '+esc(f.name)+'">'+ic('x')+'</button></div>'}).join('')+(d.ing.length?'':'<div class="empty">No ingredients yet.</div>')+'</div><button class="row addrow" data-act="radd">'+ic('plus')+'Add ingredient</button>'+
@@ -581,16 +606,27 @@ function confirmDlg(title,msg,ok,fn){
   document.getElementById('dlg').innerHTML='<div class="ov"><div class="sheet" role="dialog" aria-label="'+esc(title)+'"><h2>'+esc(title)+'</h2><p>'+esc(msg)+'</p><div class="acts">'+(fn?'<button class="btn dg" data-act="dok">'+esc(ok)+'</button>':'')+'<button class="btn sec" data-act="dcancel">'+(fn?'Cancel':'Close')+'</button></div></div></div>';
   window._dok=fn||null;
 }
+/* the item behind a logged ingredient. Entries logged before ids were kept are matched by name. */
+const ingFood=i=>i.fid?food(i.fid):foods.find(f=>f.name===i.name);
+/* an item edited from this entry: show its new values here. Kept only if the entry is saved. */
+function entryUse(f){
+  const x=S.xd;
+  if(!x.ing){x.f=snapF(f);x.name=f.name;if(!hasUnit(f,x.unit)){x.unit=f.unit;x.qty=f.per}return}
+  x.ing=x.ing.map((i,n)=>{
+    if(n!==cur.ingN&&i.fid!==f.id)return i;
+    return hasUnit(f,i.u||i.unit)?withU(Object.assign(snapF(f),{q:i.q}),f,i.u||i.unit):Object.assign(snapF(f),{q:f.per});
+  });
+}
 function vEntry(){
   const e=log.find(x=>x.id===cur.id),x=S.xd,isR=e.kind==='recipe';
   const tm='<label class="lb" for="x-date">Date</label><input class="in" type="date" id="x-date" value="'+esc(x.date)+'" max="'+todayStr+'"><label class="lb" for="x-time">Time (24-hour)</label><input class="in" id="x-time" inputmode="numeric" value="'+esc(x.time)+'" placeholder="HH:MM">';
-  const acts='<div id="err" class="err"></div><div class="acts"><button class="btn" data-act="xsave"'+saveAttr()+'>Save changes</button></div><div class="acts" style="margin-top:10px"><button class="btn dg" data-act="xdel">Remove entry</button></div>';
-  const q='<div class="qty"><input id="x-qty" inputmode="decimal" value="'+inp(x.qty)+'" aria-label="Quantity">'+(isR?'<span>'+esc(e.unit)+'</span>':unitHTML(e.f,x.unit,'x'))+'</div>';
+  const acts='<div id="err" class="err"></div><div class="acts"><button class="btn" data-act="xsave"'+saveAttr()+'>Save changes</button></div>'+(!isR&&food(e.rid)?'<div class="acts" style="margin-top:10px"><button class="btn sec" data-act="xitem" data-id="'+e.rid+'">Edit item</button></div>':'')+'<div class="acts" style="margin-top:10px"><button class="btn dg" data-act="xdel">Remove entry</button></div>';
+  const q='<div class="qty"><input id="x-qty" inputmode="decimal" value="'+inp(x.qty)+'" aria-label="Quantity">'+(isR?'<span>'+esc(e.unit)+'</span>':unitHTML(x.f,x.unit,'x'))+'</div>';
   if(isR){
     return hd(esc(e.name))+q+mgHTML(ingM(x.ing))+
-      '<div style="margin-top:8px">'+x.ing.map((i,n)=>'<div class="ing"><div><div class="nm">'+esc(i.name)+'</div><div class="sb" data-xline="'+n+'">'+macLine(mf(i,i.q,i.u))+'</div></div><div class="rq"><input data-xi="'+n+'" inputmode="decimal" value="'+inp(i.q)+'" aria-label="Quantity of '+esc(i.name)+'">'+unitHTML(i,i.u,'xi',n)+'</div><button class="ib" data-act="xrem" data-xi="'+n+'" aria-label="Remove '+esc(i.name)+'">'+ic('x')+'</button></div>').join('')+'</div><button class="row addrow" data-act="xadd">'+ic('plus')+'Add ingredient</button>'+tm+acts;
+      '<div style="margin-top:8px">'+x.ing.map((i,n)=>{const fd=ingFood(i),tg=fd?'button':'div';return '<div class="ing"><'+tg+' class="'+(fd?'inm" data-act="xitem" data-n="'+n+'" data-id="'+fd.id:'')+'"><span class="nm">'+esc(i.name)+'</span><div class="sb" data-xline="'+n+'">'+macLine(mf(i,i.q,i.u))+'</div></'+tg+'><div class="rq"><input data-xi="'+n+'" inputmode="decimal" value="'+inp(i.q)+'" aria-label="Quantity of '+esc(i.name)+'">'+unitHTML(i,i.u,'xi',n)+'</div><button class="ib" data-act="xrem" data-xi="'+n+'" aria-label="Remove '+esc(i.name)+'">'+ic('x')+'</button></div>'}).join('')+'</div><button class="row addrow" data-act="xadd">'+ic('plus')+'Add ingredient</button>'+tm+acts;
   }
-  return hd(esc(e.name))+q+mgHTML(mf(e.f,x.qty,x.unit))+tm+acts;
+  return hd(esc(x.name))+q+mgHTML(mf(x.f,x.qty,x.unit))+tm+acts;
 }
 
 /* ---------- shell ---------- */
@@ -603,7 +639,11 @@ function render(keep){
   if(cur.view==='search'||cur.view==='isearch'||cur.view==='rsearch')updateList();
   if(!keep){
     const id=cur.view==='detail'?'qty':cur.view==='rsearch'?'q':cur.foc,el=id&&document.getElementById(id);
-    if(el){el.focus();if(cur.view!=='rsearch')el.select()}
+    if(el){
+      el.focus();
+      if(id==='e-name'||id==='r-name')el.setSelectionRange(el.value.length,el.value.length);
+      else if(cur.view!=='rsearch')el.select();
+    }
   }
   cur.foc=null;
   setHints();app.classList.remove('kb');kbSpace();
@@ -644,6 +684,11 @@ function leave(fn,all){
   d.innerHTML='<div class="ov"><div class="sheet" role="dialog" aria-label="Discard changes"><h2>Discard changes?</h2><p>You have unsaved changes.</p><div class="acts"><button class="btn" data-act="keep">Keep editing</button><button class="btn sec" data-act="discard">Discard</button></div></div></div>';
   window._discard=fn;
 }
+/* logging goes Home. Ask first if a log entry behind this screen has unsaved changes. */
+function pastEntry(fn){
+  const f=stack.find(x=>x.view==='entry'&&isDirty(x));if(!f){fn();return}
+  confirmDlg('Discard changes?','The log entry you were editing has unsaved changes.','Discard',()=>{f.base=frameKey(f);fn()});
+}
 function showErr(m){const e=document.getElementById('err');if(e)e.textContent=m}
 function startRestore(txt){
   let d;
@@ -679,16 +724,9 @@ function lastQty(id){
   return f.defQty>0&&hasUnit(f,f.defU)?{qty:f.defQty,u:f.defU||null}:{qty:f.per,u:null};
 }
 function setLast(id,q,u){const f=food(id);f.defQty=q;if(u&&u!==f.unit)f.defU=u;else delete f.defU}
-/* free name: unchanged if unused, else the next free number, as in Oats (2) */
-function freeName(name,list){
-  const has=n=>list.some(x=>x.name.trim().toLowerCase()===n.toLowerCase());
-  if(!has(name))return name;
-  const m=/^(.*\S)\s*\((\d+)\)$/.exec(name),root=m?m[1]:name;
-  let n=m?+m[2]+1:2;while(has(root+' ('+n+')'))n++;
-  return root+' ('+n+')';
-}
 function buildFood(d){
   if(!d.name.trim()){showErr('Enter a name.');return null}
+  if(!nameOk(cur)){showErr('Name already used.');return null}
   if(!(d.per>0)){showErr('Enter an amount greater than zero for \u201Cper\u201D.');return null}
   const f={name:d.name.trim(),per:d.per,unit:d.unit,k:d.k,p:d.p,fat:d.fat,c:d.c};
   if(d.sw>0&&(isGV(d.unit)||d.unit==='serve')){f.sw=d.sw;if(d.unit==='serve')f.su=d.su||'g'}
@@ -712,6 +750,7 @@ function commitFood(){
 }
 function checkRecipe(d){
   if(!d.name.trim()){showErr('Name your recipe.');return false}
+  if(!nameOk(cur)){showErr('Name already used.');return false}
   if(!(d.yq>0)){showErr('Enter how much the recipe makes.');return false}
   if(!d.ing.length){showErr('Add an ingredient.');return false}
   return true;
@@ -748,7 +787,9 @@ const ACT={
   back:()=>leave(()=>{cur=stack.pop()||{view:'home'};render()}),
   keep:()=>{document.getElementById('dlg').innerHTML=''},
   discard:()=>{document.getElementById('dlg').innerHTML='';if(window._discard)window._discard()},
-  undo:()=>{if(window._undo)window._undo();document.getElementById('toast').innerHTML='';render(true)},
+  undo:()=>{if(window._undo)window._undo();document.getElementById('toast').innerHTML='';
+    /* the entry on screen was the one undone */
+    if(stack.concat(cur).some(f=>f.view==='entry'&&!log.some(e=>e.id===f.id)))toHome();else render(true)},
   pick:t=>{
     const kind=t.dataset.k,id=t.dataset.id;
     if(kind==='recipe'){openRecipe(recipe(id));return}
@@ -760,6 +801,7 @@ const ACT={
   },
   dlog:()=>{
     if(!(cur.qty>0)){showErr('Enter a quantity.');return}
+    if(stack.some(x=>x.view==='entry'&&isDirty(x))){pastEntry(ACT.dlog);return}
     const id=cur.id,e=logAdd(logDate(),nowH(),'food',id,cur.qty,cur.u);setLast(id,cur.qty,cur.u);
     toHome(e.name+' logged',()=>{log=log.filter(x=>x.id!==e.id)});
   },
@@ -768,7 +810,7 @@ const ACT={
   utog:t=>{
     const w=t.dataset.w,n=+t.dataset.n;
     const o=w==='qty'?cur:w==='x'?S.xd:w==='i'?cur.rd.ing[n]:S.xd.ing[n];
-    const f=w==='qty'?food(cur.id):w==='x'?log.find(y=>y.id===cur.id).f:w==='i'?food(o.id):o;
+    const f=w==='qty'?food(cur.id):w==='x'?S.xd.f:w==='i'?food(o.id):o;
     const line=w==='i'||w==='xi',qk=line?'q':'qty',uk=w==='x'?'unit':'u',to=otherUnit(f,o[uk]);
     if(!to)return;
     o[qk]=switchQ(f,o[qk],to);
@@ -786,22 +828,14 @@ const ACT={
   /* existing item: back to the screen it was opened from. New item: on to its Item screen. */
   esave:()=>{
     const o=food(cur.ed.id),was=o?o.per+o.unit:'',f=commitFood();if(!f)return;
-    if(cur.isNew){ACT.etolog();return}
+    if(cur.isNew){cur={view:'detail',kind:'food',id:f.id,qty:f.per,u:null,ctx:cur.ctx};render();return}
     cur=stack.pop()||{view:'home'};
+    if(cur.view==='entry')entryUse(f);
     if(cur.view==='detail'&&cur.id===f.id&&was!==f.per+f.unit){cur.qty=f.per;cur.u=null}
     render();
   },
-  etolog:()=>{
-    if(isDirty(cur)&&!commitFood())return;
-    const f=food(cur.ed.id);cur={view:'detail',kind:'food',id:f.id,qty:f.per,u:null,ctx:cur.ctx};render();
-  },
-  esavenew:()=>{
-    const f=buildFood(cur.ed);if(!f)return;
-    f.name=freeName(f.name,foods);
-    const n=Object.assign({id:'f'+(++uid)},f,{defQty:f.per});foods.push(n);
-    cur.ed=foodDraft(food(cur.ed.id));cur.base=edKey(cur.ed);
-    openEdit(foodDraft(n),{ctx:cur.ctx,isNew:true});
-  },
+  /* an unsaved copy of what the screen shows. Nothing is stored until Save. */
+  edup:()=>{const d=Object.assign({},cur.ed,{id:null});delete d.defQty;delete d.defU;openEdit(d,{ctx:cur.ctx,isNew:true,foc:'e-name'})},
   eaddrec:()=>{
     const f=commitFood();if(!f)return;
     if(cur.ctx==='ing')addIngToTarget(f.id,f.per);
@@ -822,8 +856,12 @@ const ACT={
   },
   entry:t=>{
     const e=log.find(y=>y.id===+t.dataset.id);
-    S.xd={date:e.date,time:fmtTime(e.h),qty:e.qty,qv:e.qty,unit:e.unit,ing:e.ing?e.ing.map(i=>Object.assign({},i)):null};
+    S.xd={date:e.date,time:fmtTime(e.h),qty:e.qty,qv:e.qty,unit:e.unit,name:e.name,f:e.f?Object.assign({},e.f):null,ing:e.ing?e.ing.map(i=>Object.assign({},i)):null};
     go('entry',{id:e.id,base:JSON.stringify(S.xd)});
+  },
+  xitem:t=>{
+    const recipeEntry=!!S.xd.ing;if(recipeEntry){S.ingTarget='entry';cur.ingN=+t.dataset.n}
+    openEdit(foodDraft(food(t.dataset.id)),{ctx:recipeEntry?'ing':'log',fromR:true});
   },
   xrem:t=>{S.xd.ing.splice(+t.dataset.xi,1);render(true)},
   xsave:()=>{
@@ -837,6 +875,7 @@ const ACT={
       if(x.ing.some(i=>!(i.q>0))){showErr('Enter a quantity for every ingredient.');return}
       e.ing=x.ing.map(i=>Object.assign({},i));
     }
+    if(x.f){e.f=x.f;e.name=x.name}
     e.qty=x.qty;e.unit=x.unit;
     e.date=x.date;if(S.scope==='day')S.sday=e.date;
     e.h=Number(mt[1])+Number(mt[2])/60;e.m=entryM(e);
@@ -870,14 +909,9 @@ const ACT={
       toHome('Deleted '+old.name,()=>{recipes.splice(idx,0,old)});
     });
   },
-  rsavenew:()=>{
-    const d=cur.rd;if(!checkRecipe(d))return;
-    const r={id:'r'+(++uid),name:freeName(d.name.trim(),recipes),yq:d.yq,yu:d.yu,ing:d.ing.map(cpIng)},q=cur.qty,qa=cur.qAuto;recipes.push(r);
-    /* the original goes back to how it was last saved */
-    const o=recipe(d.id);if(o.yu!==d.yu){cur.qty=recipeDefQty(o);cur.qAuto=!(o.defQty>0)}
-    cur.rd=recDraft(o);cur.base=rdKey(cur.rd);
-    openRecipe(r,null,'',q>0?{qty:q,qAuto:qa}:null);
-    toast('Saved as '+r.name);
+  rdup:()=>{
+    const d=Object.assign({},cur.rd,{id:null,ing:cur.rd.ing.map(cpIng)});
+    go('recipe',{rd:d,base:rdKey(d),qty:cur.qty,qAuto:cur.qAuto,foc:'r-name'});
   },
   dok:()=>{document.getElementById('dlg').innerHTML='';if(window._dok)window._dok()},
   dcancel:()=>{document.getElementById('dlg').innerHTML=''},
@@ -902,6 +936,7 @@ const ACT={
     const qty=cur.qty;
     if(!(cur.rd.yq>0)){showErr('Enter how much the recipe makes.');return}
     if(!(qty>0)){showErr('Enter a quantity.');return}
+    if(stack.some(x=>x.view==='entry'&&isDirty(x))){pastEntry(ACT.rlog);return}
     const c=commitRecipe();if(!c)return;
     const e=logAdd(logDate(),nowH(),'recipe',c.r.id,qty);c.r.defQty=qty;
     toHome(c.r.name+(c.changed?' saved and logged':' logged'),()=>{log=log.filter(x=>x.id!==e.id);restoreRecipe(c.prev)});
@@ -984,7 +1019,7 @@ function onInput(e){
         });
         setMG(ingM(S.xd.ing));
       }
-    }else setMG(mf(e.f,n,S.xd.unit));
+    }else setMG(mf(S.xd.f,n,S.xd.unit));
     return;
   }
   if(id==='x-date'){S.xd.date=t.value;return}
